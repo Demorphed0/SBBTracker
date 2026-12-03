@@ -110,7 +110,7 @@ def get_date_range(key):
         return first_day_prev_month.isoformat(), last_day_prev_month.isoformat()
 
 
-api_url = "https://9n2ntsouxb.execute-api.us-east-1.amazonaws.com/prod/api/v1/game"
+api_url = "https://sbb-stats.sbbtracker.workers.dev/api/v1/game"  # see server/worker
 api_id = settings.get(settings.api_key)
 if not api_id:
     api_id = settings.set_(settings.api_key, str(uuid.uuid4()))
@@ -271,10 +271,12 @@ class LogThread(QThread):
                     match_data["display-name"] = current_player.displayname
                     match_data["match-id"] = session_id
                     match_data["build-id"] = build_id
-                    match_data["combat-info"] = combats
+                    match_data["combat-info"] = list(combats)
                     match_data["placement"] = state.place
                     match_data["players"] = states.json_friendly()
-                    self.stats_update.emit(states.ids_to_heroes[current_player.playerid][0], state, session_id, match_data)
+                    # the GUI thread handles this later; hand it a copy so the next game can't overwrite it
+                    self.stats_update.emit(states.ids_to_heroes[current_player.playerid][0], state, session_id,
+                                           dict(match_data))
             elif job == log_parser.JOB_HEALTHUPDATE:
                 self.health_update.emit(state)
             elif job == log_parser.JOB_CARDUPDATE:
