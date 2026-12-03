@@ -1,6 +1,23 @@
 {
- "updated": "2026-12-03T02:01+00:00",
- "matches": 0,
- "players": 0,
- "heroes": []
+ "updated": "2026-12-03T03:03+00:00",
+ "matches": 1,
+ "players": 1,
+ "heroes": [
+  {
+   "name": "Sir Galahad",
+   "matches": 1,
+   "placement": 1.0,
+   "histogram": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "win-percent": 100.0
+  }
+ ]
 }
