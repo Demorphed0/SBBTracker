@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SBBTracker Hero Stats</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2026; --muted: #5d6673; --line: #dde1e6;
+    --accent: #0f8f7e; --bar: #0f8f7e; --bar-dim: #c9d6d3;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1d2127; --panel: #262b32; --text: #e8ebef; --muted: #9aa3ae; --line: #363c45;
+            --accent: #3ccfb8; --bar: #3ccfb8; --bar-dim: #3a4a49; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .bar-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  input { flex: 1 1 220px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+          background: var(--panel); color: var(--text); font: inherit; }
+  button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+           color: var(--text); font: inherit; cursor: pointer; }
+  .wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; min-width: 560px; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; color: var(--muted); cursor: pointer; user-select: none; }
+  th[aria-sort] { color: var(--text); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  .hist { display: inline-flex; gap: 2px; align-items: flex-end; height: 22px; vertical-align: middle; }
+  .hist span { width: 7px; background: var(--bar-dim); border-radius: 1px; }
+  .hist span:first-child { background: var(--bar); }
+  .empty { padding: 24px; color: var(--muted); }
+  footer { margin-top: 16px; color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Storybook Brawl hero stats</h1>
+  <p class="sub" id="summary">Loading…</p>
+  <div class="bar-row">
+    <input id="filter" type="search" placeholder="Filter heroes, e.g. Muerte, Merlin" aria-label="Filter heroes">
+    <button id="clear" type="button">Show all</button>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr>
+        <th data-key="name">Hero</th>
+        <th data-key="placement" class="num">Avg place</th>
+        <th data-key="win-percent" class="num">1st place</th>
+        <th data-key="matches" class="num">Matches</th>
+        <th>Placements 1st → 8th</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>No matches for these heroes yet.</div>
+  </div>
+  <footer>From games uploaded by <a href="https://github.com/Demorphed0/SBBTracker">SBBTracker</a> users who opted in.
+    Only totals per hero are published.</footer>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const filter = document.getElementById("filter");
+  filter.value = (params.get("heroes") || "").split(",").filter(Boolean).join(", ");
+  let heroes = [], sortKey = "placement", ascending = true;
+
+  function render() {
+    const wanted = filter.value.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+    const rows = heroes
+      .filter(h => !wanted.length || wanted.some(w => h.name.toLowerCase().includes(w)))
+      .sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : a[sortKey] < b[sortKey] ? -1 : 0) * (ascending ? 1 : -1));
+    const tbody = document.getElementById("rows");
+    tbody.replaceChildren(...rows.map(h => {
+      const tr = document.createElement("tr");
+      const peak = Math.max(...h.histogram, 1);
+      tr.innerHTML = `<td></td><td class="num">${h.placement.toFixed(2)}</td><td class="num">${h["win-percent"].toFixed(1)}%</td>
+        <td class="num">${h.matches}</td><td><span class="hist" role="img"></span></td>`;
+      tr.cells[0].textContent = h.name;
+      const hist = tr.querySelector(".hist");
+      hist.setAttribute("aria-label", h.histogram.map((n, i) => `${i + 1}: ${n}`).join(", "));
+      h.histogram.forEach(n => { const s = document.createElement("span"); s.style.height = `${Math.max(2, n / peak * 22)}px`; hist.append(s); });
+      return tr;
+    }));
+    document.getElementById("empty").hidden = rows.length > 0;
+    document.querySelectorAll("th[data-key]").forEach(th =>
+      th.dataset.key === sortKey ? th.setAttribute("aria-sort", ascending ? "ascending" : "descending") : th.removeAttribute("aria-sort"));
+  }
+
+  document.querySelectorAll("th[data-key]").forEach(th => th.addEventListener("click", () => {
+    ascending = th.dataset.key === sortKey ? !ascending : th.dataset.key === "name" || th.dataset.key === "placement";
+    sortKey = th.dataset.key; render();
+  }));
+  filter.addEventListener("input", render);
+  document.getElementById("clear").addEventListener("click", () => { filter.value = ""; render(); });
+
+  fetch("stats.json", { cache: "no-cache" }).then(r => r.json()).then(stats => {
+    heroes = stats.heroes;
+    document.getElementById("summary").textContent =
+      `${stats.matches.toLocaleString()} matches from ${stats.players.toLocaleString()} players · updated ${new Date(stats.updated).toLocaleString()}`;
+    render();
+  }).catch(() => { document.getElementById("summary").textContent = "No stats published yet."; });
+</script>
+</body>
+</html>

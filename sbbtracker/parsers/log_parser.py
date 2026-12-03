@@ -1,12 +1,9 @@
 import sys
-import gzip
 import json
-import os
 import re
 import time
 from collections import defaultdict
 from enum import Enum
-from os.path import exists
 from queue import Queue
 
 from pygtail import Pygtail
@@ -43,6 +40,7 @@ EVENT_PRESENTDISCOVER = 'ActionPresentDiscover'
 EVENT_PRESENTHERODISCOVER = 'ActionPresentHeroDiscover'
 EVENT_REMOVECARD = 'ActionRemoveCard'
 EVENT_ROLL = 'ActionRoll'
+EVENT_SHOPKEEPERTEXT = 'ActionShopkeeperText'
 EVENT_SLAYTRIGGER = 'ActionSlayTrigger'
 EVENT_SUMMONCHARACTER = 'ActionSummonCharacter'
 EVENT_UPDATECARD = 'ActionUpdateCard'
@@ -60,6 +58,7 @@ TASK_NEWGAME = "TaskNewGame"
 TASK_ENDGAME = "TaskEndGame"
 TASK_ENDCOMBAT = "TaskEndCombat"
 TASK_MATCHMAKING = "TaskMatchmaking"
+TASK_MATCHED = "TaskMatched"
 TASK_HERODISCOVER = "TaskHeroDiscover"
 TASK_ENDPLAYERUPDATES = "TaskEndPlayerUpdates"
 
@@ -74,6 +73,10 @@ JOB_HEALTHUPDATE = "HealthUpdate"
 JOB_MATCHMAKING = "StateMatchmaking"
 JOB_CARDUPDATE = "CardUpdate"
 JOB_HERODISCOVER = "HeroDiscover"
+
+# e.g. "[MatchQueue] Matched! || MatchId(SessionId): dc44...". The ConnectionInfo SessionId is reused
+# across every game in a client session, so this per-game id is what identifies a match.
+MATCHED_MARKER = '[MatchQueue] Matched!'
 
 
 def process_line_wrapper(line, ifs):
@@ -127,11 +130,24 @@ def process_fullname(string):
     return displayname, glg_id, _line
 
 
+def brawl_hero(stats):
+    """ (hero, health, level) from one side of an EnterBrawlPhase line, e.g. 'Health:45 Level:2 ... Muerte<d79b8bee>' """
+    hero = health = level = None
+    for data in stats.split():
+        if data.startswith('Health:'):
+            health = int(data.split(':')[1])
+        elif data.startswith('Level:'):
+            level = int(data.split(':')[1])
+        elif '<' in data:
+            hero = data.split('<')[0]
+    return hero, health, level
+
+
 def process_line(line, ifs):
     dt = {}
 
     event, _line = readuntil(line, ' ')
-    event = event.strip('[]')
+    event = event.strip().strip('[]')
     dt['event'] = event
     if event == EVENT_CONNINFO:
         line_data = line.split(' ')
@@ -142,6 +158,7 @@ def process_line(line, ifs):
         playerid, current_player, _line = get_shortname(_line)
         displayname, glg_id, _line = process_fullname(_line)
         heroid = None
+        placement = None
         while True:
             data, _line = readuntil(_line, ' ')
             if not data:
@@ -159,6 +176,8 @@ def process_line(line, ifs):
                 experience = v
             elif k == 'Place':
                 place = v
+            elif k == 'Placement':  # ENTERRESULTSPHASE only; 'Place' there can be stale
+                placement = v
             elif k == 'Level':
                 level = v
             elif k == 'Rank':  # This will only happen with ENTERRESULTSPHASE
@@ -170,14 +189,18 @@ def process_line(line, ifs):
                  'place': place, 'level': level, 'heroid': heroid, 'current_player': current_player, 'glg_id': glg_id}}
         if event == EVENT_ENTERRESULTSPHASE:
             dt = {**dt, **{'mmr': mmr}}
+            if placement is not None:
+                dt['place'] = placement
 
         return dt
     elif event == EVENT_ENTERBRAWLPHASE:
         player1id, _, _line = get_shortname(_line)
         _, _, _line = process_fullname(_line)
-        junk, _line = readuntil(_line, '--> ')
+        player1, _line = readuntil(_line, '--> ')
         player2id, _, _line = get_shortname(_line)
-        dt = {**dt, **{'player1id': player1id, 'player2id': player2id}}
+        _, _, player2 = process_fullname(_line)
+        dt = {**dt, **{'player1id': player1id, 'player2id': player2id,
+                       'heroes': {player1id: brawl_hero(player1), player2id: brawl_hero(player2)}}}
         return dt
     elif event == EVENT_ENTERSHOPPHASE:
         _, _, _line = get_shortname(_line)
@@ -284,11 +307,15 @@ def parse(ifs):
         if 'REQUEST MATCHMAKER FOR' in line:
             game_mode = "SBB99" if "100P" in line else "Normal"
             yield Action(info=game_mode, game_state=GameState.MATCHMAKING)
+        elif MATCHED_MARKER in line:
+            yield Action(info=line.rsplit(':', 1)[1].strip(), game_state=GameState.MATCHED)
         elif line.startswith('[RECV]'):
             _, line = readuntil(line, ' ')
             _, line = readuntil(line, ' ')
             info = process_line_wrapper(line, ifs)
-            if info:
+            # ShopkeeperText arrives between the hero and the board at brawl start; it carries
+            # nothing we track and would otherwise end board gathering early.
+            if info and info['event'] != EVENT_SHOPKEEPERTEXT:
                 yield Action(info)
 
 
@@ -298,6 +325,7 @@ class GameState(Enum):
     REAL_SHOP_PHASE = 3
     MATCHMAKING = 4
     UNKNOWN = 5
+    MATCHED = 6
 
 
 class Action:
@@ -306,6 +334,11 @@ class Action:
             self.task = TASK_MATCHMAKING
             self.game_mode = info
             self.attrs = ['task', 'game_mode']
+            return
+        if game_state == GameState.MATCHED:
+            self.task = TASK_MATCHED
+            self.match_id = info
+            self.attrs = ['task', 'match_id']
             return
 
         if info is not None:
@@ -339,7 +372,8 @@ class Action:
                 self.task = TASK_GATHERIDS
                 self.player1 = info['player1id']
                 self.player2 = info['player2id']
-                self.attrs = ['player1', 'player2']
+                self.heroes = info['heroes']
+                self.attrs = ['player1', 'player2', 'heroes']
 
             elif self.action_type in [EVENT_CREATECARD, EVENT_UPDATECARD]:
                 self.task = TASK_GETROUNDGATHER if self.action_type == EVENT_CREATECARD else TASK_UPDATECARD
@@ -402,24 +436,6 @@ class SBBPygtail(Pygtail):
     def _check_rotated_filename_candidates(self):
         return self.filename
 
-    def _filehandle(self):
-        """
-        Return a filehandle to the file being tailed, with the position set
-        to the current offset.
-        """
-        if not self._fh or self._is_closed():
-            filename = self._rotated_logfile or self.filename
-            if filename.endswith('.gz'):
-                self._fh = gzip.open(filename, 'r', encoding="utf-8")
-            else:
-                self._fh = open(filename, "r", 1, encoding="utf-8")
-            if self.read_from_end and not exists(self._offset_file):
-                self._fh.seek(0, os.SEEK_END)
-            else:
-                self._fh.seek(self._offset)
-
-        return self._fh
-
 
 def run(queue: Queue, log=logfile):
     inbrawl = False
@@ -427,10 +443,16 @@ def run(queue: Queue, log=logfile):
     lastupdated = dict()
     prev_action = None
     updating_players = True
+    match_id = None
     while True:
-        ifs = SBBPygtail(filename=str(log), offset_file=offsetfile, every_n=100, full_lines=True)
+        ifs = SBBPygtail(filename=str(log), offset_file=offsetfile, every_n=100, full_lines=True,
+                          encoding="utf-8")
         for action in parse(ifs):
-            if action.task == TASK_NEWGAME:
+            if action.task == TASK_MATCHED:
+                match_id = action.match_id
+            elif action.task == TASK_NEWGAME:
+                if match_id:
+                    action.session_id = match_id
                 inbrawl = False
                 current_round = None
                 lastupdated = dict()
@@ -449,6 +471,7 @@ def run(queue: Queue, log=logfile):
                 elif not inbrawl and action.task == TASK_GATHERIDS:
                     inbrawl = True
                     brawldt = dict()
+                    brawl_heroes = action.heroes
                     character_slots = defaultdict(set)
                     brawldt[action.player1] = list()
                     brawldt[action.player2] = list()
@@ -466,6 +489,20 @@ def run(queue: Queue, log=logfile):
                         except KeyError:
                             print(brawldt.keys(), playerid, action)
                 elif inbrawl and action.task != TASK_GETROUNDGATHER:
+                    # The revived servers only create the opponent's hero card at brawl start, so
+                    # fill in any missing hero from the EnterBrawlPhase line, and give every hero
+                    # the level from that line (the sim needs it, even if we missed the player info).
+                    for playerid, board in brawldt.items():
+                        hero, health, level = brawl_heroes.get(playerid, (None, None, None))
+                        if hero and not any(card.zone == 'Hero' for card in board):
+                            board.append(Action({
+                                'event': EVENT_CREATECARD, 'is_golden': False, 'counter': -1,
+                                'content_id': hero, 'playerid': playerid, 'zone': 'Hero', 'slot': '0',
+                                'cardattack': 0, 'cardhealth': health, 'subtypes': None, 'cost': '0'}))
+                        if level is not None:
+                            for card in board:
+                                if card.zone == 'Hero':
+                                    card.level = level
                     queue.put(Update(JOB_BOARDINFO, brawldt))
                     inbrawl = False
                 elif action.task == TASK_GETROUND:

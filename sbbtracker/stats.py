@@ -14,7 +14,7 @@ from construct import GreedyRange
 from sbbtracker.utils import asset_utils
 from sbbtracker.parsers import log_parser
 import sbbtracker.paths as paths
-from sbbtracker.parsers.record_parser import STRUCT_ACTION, id_to_action_name
+from sbbtracker.parsers.record_parser import STRUCT_ACTION, id_to_action_name, parse_preamble
 from sbbtracker.paths import backup_dir, statsfile, stats_format
 
 
@@ -145,15 +145,15 @@ class PlayerStats:
     def update_stats(self, starting_hero: str, ending_hero: str, placement: str, mmr_change: str, session_id: str,
                      timestamp: date = None):
         if session_id not in self.df['SessionId'].values and starting_hero and ending_hero and placement \
-                and mmr_change and session_id:
+                and mmr_change is not None and session_id:
             if timestamp is None:
                 timestamp = datetime.now()
             if ending_hero == "Big Bad Wolf":
                 ending_hero = "Grandmother"
-            self.df = self.df.append(
-                {"StartingHero": starting_hero, "EndingHero": ending_hero, "Placement": placement,
-                 "Timestamp": timestamp.strftime("%Y-%m-%d"), "+/-MMR": str(mmr_change), "SessionId": session_id},
-                ignore_index=True)
+            row = pd.DataFrame([{"StartingHero": starting_hero, "EndingHero": ending_hero, "Placement": placement,
+                                 "Timestamp": timestamp.strftime("%Y-%m-%d"), "+/-MMR": str(mmr_change),
+                                 "SessionId": session_id}])
+            self.df = pd.concat([self.df, row], ignore_index=True)
             self.save()
         else:
             logging.warning("Not adding existing match!")
@@ -198,8 +198,8 @@ class PlayerStats:
         return stats
 
     def generate_around_the_world_stats(self, df=None):
-        import settings
-        
+        from sbbtracker import settings
+
         if df is None:
             df = self.df
         
@@ -233,7 +233,7 @@ class PlayerStats:
             hero_games_df.reset_index()
             wins = hero_games_df[hero_games_df["Placement"] == 1]
             if len(wins) > 0:
-                first_win = int(wins.index[0].astype(int))+1
+                first_win = int(wins.index[0])+1
                 pre_win = hero_games_df.loc[0:first_win+1]
                 if strict_mode:
                     attempts = len(pre_win.loc[(pre_win["StartingHero"] == hero) & (pre_win["EndingHero"] == hero)])
@@ -249,7 +249,7 @@ class PlayerStats:
         return winners, yet_to_win
 
     def filter(self, start_date, end_date, sort_col: int, sort_asc: bool):
-        df = self.df
+        df = self.df.copy()  # don't convert self.df in place; new rows are appended as date strings
         df['Timestamp'] = pd.to_datetime(df['Timestamp'], format="%Y-%m-%d")
         if str(start_date) <= "1973-01-01":
             return self.generate_stats(sort_col, sort_asc)
@@ -259,7 +259,7 @@ class PlayerStats:
 
 
     def get_stats_for_hero(self, start_date, end_date, hero_name):
-        df = self.df
+        df = self.df.copy()  # don't convert self.df in place; new rows are appended as date strings
         df['Timestamp'] = pd.to_datetime(df['Timestamp'], format="%Y-%m-%d")
         df = df[(df['Timestamp'] >= start_date) & (df['Timestamp'] <= end_date)]
         hero_df = df.loc[df['StartingHero'] == hero_name]
@@ -296,39 +296,36 @@ class PlayerStats:
 
 def extract_endgame_stats_from_record_file(filename):
     with open(filename, 'rb') as f:
+        parse_preamble(f)
         result = GreedyRange(STRUCT_ACTION).parse_stream(f)
         remaining_binary_contents = f.read()
     if len(remaining_binary_contents) != 0:
         return
-    starting_hero = None
-    ending_hero = None
-    mmr_change = 0
-    game_over = False
-    session_id = None
-    placement = None
-    player_id = None
     timestamp = datetime.fromtimestamp(os.path.getmtime(filename))
     player_names = set()
     hero_names = set()
-    bot_game = False
+    starting_heroes = {}  # player id -> hero at that player's first AddPlayer
+    game_result = None
 
     for record in result:
         action_name = id_to_action_name[record.action_id]
-        if action_name in log_parser.EVENT_ADDPLAYER:
-            hero_names.add(asset_utils.get_card_name(str(record.template_id)))
+        if action_name == log_parser.EVENT_ADDPLAYER:
+            hero = asset_utils.uuid_to_name.get(record.template_id)
+            hero_names.add(hero)
             player_names.add(record.player_name)
-            bot_game = len(hero_names.intersection(player_names)) == 7
-        if action_name in log_parser.EVENT_CONNINFO:
-            session_id = record.session_id
-        if not game_over and action_name in log_parser.EVENT_ADDPLAYER and starting_hero is None:
-            starting_hero = asset_utils.get_card_name(str(record.template_id))
-            player_id = record.player_id
-        if action_name in log_parser.EVENT_ENTERRESULTSPHASE:
-            game_over = True
-            mmr_change = record.rank_reward
-        if game_over and action_name in log_parser.EVENT_ADDPLAYER and player_id == record.player_id:
-            ending_hero = asset_utils.get_card_name(str(record.template_id))
-            placement = record.place
-    results = (starting_hero, ending_hero, placement, mmr_change, session_id, timestamp)
-    if all(result is not None and results != "" for result in results) and not bot_game:
+            starting_heroes.setdefault(record.player_id, hero)
+        elif action_name == log_parser.EVENT_ENTERRESULTSPHASE:
+            # Only sent for the local player, so it identifies who we are
+            game_result = record
+
+    bot_game = len(hero_names.intersection(player_names)) == 7
+    if game_result is None or bot_game:
+        return
+    # The ConnectionInfo session id is shared by every game in a client session, so key the match by
+    # the per-game record file name instead.
+    session_id = Path(filename).stem.removeprefix("record_")
+    results = (starting_heroes.get(game_result.player_id),
+               asset_utils.uuid_to_name.get(game_result.player_card_template_id),
+               game_result.placement, game_result.rank_reward, session_id, timestamp)
+    if all(result is not None for result in results):
         return results

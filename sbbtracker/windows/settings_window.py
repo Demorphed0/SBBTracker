@@ -168,12 +168,12 @@ and Lunco
         self.graph_color_chooser.currentTextChanged.connect(main_window.live_graphs.set_color_palette)
 
         matchmaking_only_checkbox = SettingsCheckbox(settings.matchmaking_only)
-        matchmaking_only_checkbox.setEnabled(bool(save_stats_checkbox.checkState()))
+        matchmaking_only_checkbox.setEnabled(save_stats_checkbox.isChecked())
 
         save_stats_checkbox.stateChanged.connect(lambda state: matchmaking_only_checkbox.setEnabled(bool(state)))
 
         track_sbb99 = SettingsCheckbox(settings.track_sbb99)
-        track_sbb99.setEnabled(bool(save_stats_checkbox.checkState()))
+        track_sbb99.setEnabled(save_stats_checkbox.isChecked())
 
         save_stats_checkbox.stateChanged.connect(lambda state: track_sbb99.setEnabled(bool(state)))
 
@@ -209,7 +209,7 @@ and Lunco
         data_layout.addWidget(delete_button)
         data_layout.addWidget(QLabel(tr("Reimporting is temporarily disabled")))
         data_layout.addWidget(reimport_button)
-        data_layout.addRow(tr("Upload matches to sbbtracker.com"), enable_upload)
+        data_layout.addRow(tr("Upload matches to the community stats"), enable_upload)
         data_layout.addWidget(QLabel(tr("Match uploads include your steam name, sbb id, board comps, placement, and change in mmr.")))
 
         overlay_layout = QVBoxLayout(overlay_settings)
@@ -223,15 +223,15 @@ and Lunco
         enable_overlay_checkbox.stateChanged.connect(lambda state: hide_overlay_in_bg_checkbox.setEnabled(bool(state)))
 
         show_tracker_button_checkbox = SettingsCheckbox(settings.show_tracker_button)
-        show_tracker_button_checkbox.setEnabled(enable_overlay_checkbox.checkState())
+        show_tracker_button_checkbox.setEnabled(enable_overlay_checkbox.isChecked())
         enable_overlay_checkbox.stateChanged.connect(lambda state: show_tracker_button_checkbox.setEnabled(bool(state)))
 
         show_hero_stats_checkbox = SettingsCheckbox(settings.enable_hero_stats)
-        show_hero_stats_checkbox.setEnabled(enable_overlay_checkbox.checkState())
+        show_hero_stats_checkbox.setEnabled(enable_overlay_checkbox.isChecked())
         enable_overlay_checkbox.stateChanged.connect(lambda state: show_hero_stats_checkbox.setEnabled(bool(state)))
 
         windows_scaling = SettingsCheckbox(settings.disable_scaling)
-        windows_scaling.setEnabled(enable_overlay_checkbox.checkState())
+        windows_scaling.setEnabled(enable_overlay_checkbox.isChecked())
         enable_overlay_checkbox.stateChanged.connect(lambda state: windows_scaling.setEnabled(bool(state)))
 
         general_overlay_section.addRow(tr("Enable overlay"), enable_overlay_checkbox)
@@ -243,7 +243,7 @@ and Lunco
         # Simulator
         simulator_section = SettingSection(tr("Simulator"))
         enable_sim_checkbox = SettingsCheckbox(settings.enable_sim)
-        enable_sim_checkbox.setEnabled(enable_overlay_checkbox.checkState())
+        enable_sim_checkbox.setEnabled(enable_overlay_checkbox.isChecked())
         enable_overlay_checkbox.stateChanged.connect(lambda state: enable_sim_checkbox.setEnabled(bool(state)))
 
         self.num_sims_silder = SliderCombo(100, 10000, settings.get(settings.number_simulations, 1000))
@@ -251,10 +251,10 @@ and Lunco
         self.simulator_transparency_slider = SliderCombo(0, 100, settings.get(settings.simulator_transparency))
         self.simulator_scale_slider = SliderCombo(80, 120, settings.get(settings.simulator_scale))
         enable_comps = SettingsCheckbox(settings.enable_comps)
-        enable_comps.setEnabled(enable_overlay_checkbox.checkState())
+        enable_comps.setEnabled(enable_overlay_checkbox.isChecked())
 
         enable_adv_sim_stats_checkbox = SettingsCheckbox(settings.enable_adv_sim_stats)
-        enable_adv_sim_stats_checkbox.setEnabled(enable_overlay_checkbox.checkState())
+        enable_adv_sim_stats_checkbox.setEnabled(enable_overlay_checkbox.isChecked())
         enable_overlay_checkbox.stateChanged.connect(lambda state: enable_adv_sim_stats_checkbox.setEnabled(bool(state)))
 
         simulator_section.addRow(tr("Enable simulator"), enable_sim_checkbox)
@@ -278,7 +278,7 @@ and Lunco
         # Turn Display
         turn_section = SettingSection(tr("Turn Display"))
         enable_turn_display = SettingsCheckbox(settings.enable_turn_display)
-        enable_turn_display.setEnabled(enable_overlay_checkbox.checkState())
+        enable_turn_display.setEnabled(enable_overlay_checkbox.isChecked())
         enable_overlay_checkbox.stateChanged.connect(lambda state: enable_turn_display.setEnabled(bool(state)))
 
         turn_display_font = QLineEdit()

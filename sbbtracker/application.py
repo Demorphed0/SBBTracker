@@ -74,23 +74,17 @@ def main():
     if settings.get(settings.prompt_data_collection) and not settings.get(settings.upload_data):
         settings.set_(settings.prompt_data_collection, False)
         reply = QMessageBox.question(None, "Opt-in to data collection?",
-                                     """Would you like to opt into to data collection?
-This enables you to upload your matches to sbbtracker.com
-and contribute to the community dataset.
+                                     """Would you like to share your matches?
+Each finished match is uploaded to the SBBTracker community
+server, which publishes hero stats (average placement and
+1st-place rate) on the community stats page.
 
-Things that are currently collected:
-* Your steam name (this is not shared)
-* Board states
-* Placement
-* Hero, Health, and XP
-* Net MMR
+What is uploaded:
+* Your in-game name and ID, and the IDs of your lobby
+* Board states and combat simulations
+* Placement, hero, health and XP
 
-This may include more game-related information as we improve 
-our ability to collect it.
-
-This info may be shared as part of the public dataset. 
-
-For a full privacy policy, please visit sbbtracker.com/privacy.
+Names and IDs are never published; only totals per hero are.
 
 You may change your selection at any time at Settings > Data > Upload Matches""")
         settings.set_(settings.upload_data, reply == QMessageBox.Yes)

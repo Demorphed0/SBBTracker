@@ -1,3 +1,4 @@
+from urllib.parse import quote
 import logging
 import operator
 import time
@@ -22,6 +23,8 @@ from sbbtracker.utils.qt_utils import open_url
 from sbbtracker.utils.sbb_logic_utils import round_to_xp
 from sbbtracker.windows.board_comps import BoardComp
 from sbbtracker.windows.constants import default_bg_color, default_bg_color_rgb
+
+stats_page_url = "https://demorphed0.github.io/SBBTracker/"
 
 
 def get_hover_size(resolution: (int, int)):
@@ -121,7 +124,7 @@ class OverlayWindow(QMainWindow):
         self.data_button.setFont(QFont("Roboto", 14))
         self.data_button.resize(self.data_button.sizeHint().width(), self.data_button.sizeHint().height())
         self.data_button.setVisible(False)
-        self.data_url = 'https://sbbtracker.com/data'
+        self.data_url = stats_page_url
 
         self.comp_widget = OverlayCompWidget(self)
         self.places = list(range(0, 8))
@@ -334,7 +337,7 @@ class OverlayWindow(QMainWindow):
     def update_data_url(self, hero_names):
         if settings.get(settings.enable_hero_stats):
             self.data_button.setVisible(True)
-            self.data_url = 'https://www.sbbtracker.com/data?dataset=mythic&heroes=' + ','.join(hero_names)
+            self.data_url = stats_page_url + '?heroes=' + quote(','.join(hero_names))
 
     def open_data_page(self):
         open_url(self, self.data_url)

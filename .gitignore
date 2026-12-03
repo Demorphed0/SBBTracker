@@ -14,3 +14,10 @@ release/linux/assets*
 *.tar.gz
 ALL SBB ART/*
 cards
+venv/
+
+# upload service / stats job: local state and secrets
+server/worker/.wrangler/
+server/worker/.dev.vars
+server/stats/config.json
+server/stats/raw/

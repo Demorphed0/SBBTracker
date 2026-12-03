@@ -38,7 +38,8 @@ exe = EXE(pyz,
           disable_windowed_traceback=False,
           target_arch=None,
           codesign_identity=None,
-          entitlements_file=None , icon='assets/sbbt.ico')
+          entitlements_file=None , icon='assets/sbbt.ico',
+          contents_directory='.')  # PyInstaller 6: keep the pre-6 layout so ../assets and ../cards resolve
 coll = COLLECT(exe,
                a.binaries,
                a.zipfiles,

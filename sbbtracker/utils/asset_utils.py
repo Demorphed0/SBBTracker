@@ -20,6 +20,7 @@ def get_asset(asset_name: str):
     return str(application_path.joinpath(f"../assets/{asset_name}"))
 
 content_id_lookup = {}
+uuid_to_name = {}  # The template ids in record files are the CardFile UUIDs
 hero_list = []
 skin_mapping = { # mapping of the skin names to hero, manually collected...
     "RagnaROCK": "Apocalypse",
@@ -42,6 +43,7 @@ skin_mapping = { # mapping of the skin names to hero, manually collected...
 with open(get_asset("CardFile.txt"), "r") as card_file:
     cardfile_df = pd.read_csv(card_file, delimiter='|')
     for index, row in cardfile_df.iterrows():
+        uuid_to_name[int(row["UUID"])] = row["Name"]
         if "Hero" == row["Type"]:
             hero_list.append({ "Id": row["Id"], "Name": row["Name"], "InPool": row["InPool"] })
         name = row["Name"].replace(' ', '')

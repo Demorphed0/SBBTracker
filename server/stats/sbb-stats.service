@@ -1,0 +1,8 @@
+[Unit]
+Description=Pull SBBTracker uploads and publish hero stats
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/sbb-stats
+ExecStart=/usr/bin/python3 %h/sbb-stats/sbb_stats.py

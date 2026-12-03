@@ -65,8 +65,12 @@ class ListUnitAdapter(Adapter):
             return Sequence(Const(b"\x00"), obj)
 
 
-STRUCT_OPTIONAL_LIST_GUID = Select(Const(b"\x01"),
-                                   Sequence(Const(b"\x00"), PrefixedArray(Int32ul, GuidAdapter(STRUCT_GUID))))
+def optional_list(subcon):
+    """A nullable list: 0x01 for null, or 0x00 followed by a u32-prefixed array."""
+    return Select(Const(b"\x01"), Sequence(Const(b"\x00"), PrefixedArray(Int32ul, subcon)))
+
+
+STRUCT_OPTIONAL_LIST_GUID = optional_list(GuidAdapter(STRUCT_GUID))
 
 STRUCT_UNIT = Struct(
     "card_id" / GuidAdapter(STRUCT_GUID),
@@ -85,10 +89,8 @@ STRUCT_UNIT = Struct(
     "health" / Int32ul,
     "counter" / Int32sl,
     "damage" / Int32sl,
-    Padding(1),
-    "subtypes" / PrefixedArray(Int32ul, SUBTYPE),
-    Padding(1),
-    "keywords" / PrefixedArray(Int32ul, KEYWORD),
+    "subtypes" / ListUnitAdapter(optional_list(SUBTYPE)),
+    "keywords" / ListUnitAdapter(optional_list(KEYWORD)),
     "valid_targets" / ListUnitAdapter(STRUCT_OPTIONAL_LIST_GUID),
     "card_id_again" / GuidAdapter(STRUCT_GUID),
     "art_id_length" / Int32ul,
@@ -97,6 +99,8 @@ STRUCT_UNIT = Struct(
     "player_id" / PaddedString(this.player_id_length * 2, "utf_16_le"),
     "frame_override_length" / Int32ul,
     "frame_override" / PaddedString(this.frame_override_length * 2, "utf_16_le"),
+    "unknown_string_length" / Int32ul,
+    "unknown_string" / PaddedString(this.unknown_string_length * 2, "utf_16_le"),
 )
 
 STRUCT_LIST_UNIT = Select(Const(b"\x01"), Sequence(Const(b"\x00"), STRUCT_UNIT))
@@ -110,6 +114,10 @@ STRUCT_ACTION_ADD_PLAYER = Struct(
     "next_level_xp" / Int32ul,
     "level" / Int32ul,
     "place" / Int32ul,
+    "wins" / Int32ul,
+    "num_treasures" / Int32ul,
+    "team_align_a" / Int8ub,
+    "team_align_b" / Int8ub,
     "player_id_length" / Int32ul,
     "player_id" / PaddedString(this.player_id_length * 2, "utf_16_le"),
     "player_name_length" / Int32ul,
@@ -124,7 +132,8 @@ STRUCT_ACTION_ATTACK = Struct(
     "timestamp" / Int64ul,
     "attacker" / GuidAdapter(STRUCT_GUID),
     "defender" / GuidAdapter(STRUCT_GUID),
-    Padding(1)
+    "attack_type" / Int8ub,  # Logged as Melee/Ranged
+    "attack_type_extra" / Int8ub,  # Logged after the '!' in e.g. "Melee!0"
 )
 
 STRUCT_ACTION_BRAWL_COMPLETE = Struct(
@@ -154,6 +163,8 @@ STRUCT_ACTION_CONNECTION_INFO = Struct(
     "build_id" / PaddedString(this.build_length * 2, "utf_16_le"),
     "server_length" / Int32ul,
     "server_ip" / PaddedString(this.server_length * 2, "utf_16_le"),
+    "card_database_length" / Int32ul,
+    "card_database_version" / PaddedString(this.card_database_length * 2, "utf_16_le"),
 )
 
 STRUCT_ACTION_CREATE_CARD = Struct(
@@ -190,7 +201,7 @@ STRUCT_ACTION_ENTER_BRAWL_PHASE = Struct(
     "timestamp" / Int64ul,
     Padding(1),
     "player_1_health" / Int32ul,
-    Padding(20),
+    Padding(30),  # gold, xp, next_level_xp, level, place, wins, treasures (u32 each) + team_align (2 bytes)
     "player_1_id_length" / Int32ul,
     "player_1_id" / PaddedString(this.player_1_id_length * 2, "utf_16_le"),
     "player_1_name_length" / Int32ul,
@@ -200,7 +211,7 @@ STRUCT_ACTION_ENTER_BRAWL_PHASE = Struct(
     "player_1_card_template_id" / Int32ul,
     Padding(1),
     "player_2_health" / Int32ul,
-    Padding(20),
+    Padding(30),  # gold, xp, next_level_xp, level, place, wins, treasures (u32 each) + team_align (2 bytes)
     "player_2_id_length" / Int32ul,
     "player_2_id" / PaddedString(this.player_2_id_length * 2, "utf_16_le"),
     "player_2_name_length" / Int32ul,
@@ -208,10 +219,6 @@ STRUCT_ACTION_ENTER_BRAWL_PHASE = Struct(
     Padding(1),
     "player_2_card_id" / GuidAdapter(STRUCT_GUID),
     "player_2_card_template_id" / Int32ul,
-    "player_1_id_length_again" / Int32ul,
-    "player_1_id_again" / PaddedString(this.player_1_id_length_again * 2, "utf_16_le"),
-    "player_2_id_length_again" / Int32ul,
-    "player_2_id_again" / PaddedString(this.player_2_id_length_again * 2, "utf_16_le"),
 )
 
 STRUCT_ACTION_ENTER_INTRO_PHASE = Struct(
@@ -228,6 +235,10 @@ STRUCT_ACTION_ENTER_RESULTS_PHASE = Struct(
     "next_level_xp" / Int32ul,
     "level" / Int32ul,
     "place" / Int32ul,
+    "wins" / Int32ul,
+    "num_treasures" / Int32ul,
+    "team_align_a" / Int8ub,
+    "team_align_b" / Int8ub,
     "player_id_length" / Int32ul,
     "player_id" / PaddedString(this.player_id_length * 2, "utf_16_le"),
     "player_name_length" / Int32ul,
@@ -235,6 +246,7 @@ STRUCT_ACTION_ENTER_RESULTS_PHASE = Struct(
     Padding(1),
     "player_hero_id" / GuidAdapter(STRUCT_GUID),
     "player_card_template_id" / Int32ul,
+    "unknown_2" / Int32ul,
     "placement" / Int32ul,
     "dust_reward" / Int32ul,
     "rank_reward" / Int32sl,
@@ -249,7 +261,7 @@ STRUCT_ACTION_ENTER_SHOP_PHASE = Struct(
     "action_id" / Const(b"\x12\x00"),
     "timestamp" / Int64ul,
     "health" / Int32ul,
-    Padding(20),
+    Padding(30),  # gold, xp, next_level_xp, level, place, wins, treasures (u32 each) + team_align (2 bytes)
     "player_id_length" / Int32ul,
     "player_id" / PaddedString(this.player_id_length * 2, "utf_16_le"),
     "player_name_length" / Int32ul,
@@ -318,8 +330,10 @@ STRUCT_ACTION_PRESENT_DISCOVER = Struct(
     "timestamp" / Int64ul,
     "choice_text_length" / Int32ul,
     "choice_text" / PaddedString(this.choice_text_length * 2, "utf_16_le"),
-    "level" / Int32ul,  # TODO: This is a very speculative guess
+    "can_skip" / Flag,
+    "level" / Int32ul,  # TODO: This is a very speculative guess (the log labels it "Skip")
     "treasures" / PrefixedArray(Int32ul, ListUnitAdapter(STRUCT_LIST_UNIT)),
+    "current_treasures" / PrefixedArray(Int32ul, ListUnitAdapter(STRUCT_LIST_UNIT)),  # Logged after '-->'
 )
 
 STRUCT_PRICE = Struct(
@@ -332,7 +346,7 @@ STRUCT_PRICE = Struct(
 STRUCT_HERO = Struct(
     "unknown" / Int8ub,
     "card" / STRUCT_UNIT,
-    Padding(1),
+    "is_owned" / Flag,
     "prices" / PrefixedArray(Int32ul, STRUCT_PRICE),
 )
 
@@ -341,6 +355,7 @@ STRUCT_ACTION_PRESENT_HERO_DISCOVER = Struct(
     "timestamp" / Int64ul,
     "choice_text_length" / Int32ul,
     "choice_text" / PaddedString(this.choice_text_length * 2, "utf_16_le"),
+    "can_skip" / Flag,
     "heroes" / PrefixedArray(Int32ul, STRUCT_HERO),
 )
 
@@ -374,6 +389,32 @@ STRUCT_ACTION_UPDATE_EMOTES = Struct(
     "emotes" / PrefixedArray(Int32ul, STRUCT_EMOTE)
 )
 
+STRUCT_ACTION_UPDATE_LOCKED = Struct(
+    "action_id" / Const(b"\x14\x00"),
+    "timestamp" / Int64ul,
+    "is_locked" / Flag
+)
+
+STRUCT_ACTION_TRANSFORM_CARD = Struct(
+    "action_id" / Const(b"\x10\x00"),
+    "timestamp" / Int64ul,
+    "card_id" / GuidAdapter(STRUCT_GUID)
+)
+
+STRUCT_ACTION_PLAY_VO = Struct(
+    "action_id" / Const(b"\x22\x00"),
+    "timestamp" / Int64ul,
+    "vo_name_length" / Int32ul,
+    "vo_name" / PaddedString(this.vo_name_length * 2, "utf_16_le")
+)
+
+STRUCT_ACTION_SHOPKEEPER_TEXT = Struct(
+    "action_id" / Const(b"\x23\x00"),
+    "timestamp" / Int64ul,
+    "text_length" / Int32ul,
+    "text" / PaddedString(this.text_length * 2, "utf_16_le")
+)
+
 STRUCT_ACTION_UPDATE_TURN_TIMER = Struct(
     "action_id" / Const(b"\x18\x00"),
     "timestamp" / Int64ul,
@@ -403,12 +444,16 @@ STRUCT_ACTION = Select(
     STRUCT_ACTION_MODIFY_XP,
     STRUCT_ACTION_MOVE_CARD,
     STRUCT_ACTION_PLAY_FX,
+    STRUCT_ACTION_PLAY_VO,
     STRUCT_ACTION_PRESENT_DISCOVER,
     STRUCT_ACTION_PRESENT_HERO_DISCOVER,
     STRUCT_ACTION_REMOVE_CARD,
     STRUCT_ACTION_ROLL,
+    STRUCT_ACTION_SHOPKEEPER_TEXT,
+    STRUCT_ACTION_TRANSFORM_CARD,
     STRUCT_ACTION_UPDATE_CARD,
     STRUCT_ACTION_UPDATE_EMOTES,
+    STRUCT_ACTION_UPDATE_LOCKED,
     STRUCT_ACTION_UPDATE_TURN_TIMER
 )
 
@@ -426,9 +471,11 @@ id_to_action_name = {b'\x01\x00': 'ActionConnectionInfo',
                      b'\x0c\x00': 'ActionRemoveCard',
                      b'\r\x00': 'ActionMoveCard',
                      b'\x0e\x00': 'ActionCastSpell',
+                     b'\x10\x00': 'ActionTransformCard',
                      b'\x11\x00': 'ActionEnterIntroPhase',
                      b'\x12\x00': 'ActionEnterShopPhase',
                      b'\x13\x00': 'ActionEnterResultsPhase',
+                     b'\x14\x00': 'ActionUpdateLocked',
                      b'\x15\x00': 'ActionUpdateCard',
                      b'\x17\x00': 'ActionPlayFX',
                      b'\x18\x00': 'ActionUpdateTurnTimer',
@@ -437,5 +484,7 @@ id_to_action_name = {b'\x01\x00': 'ActionConnectionInfo',
                      b'\x1b\x00': 'ActionDeath',
                      b'\x1c\x00': 'ActionAttack',
                      b'\x1d\x00': 'ActionDealDamage',
-                     b'!\x00': 'ActionBrawlComplete'}
+                     b'!\x00': 'ActionBrawlComplete',
+                     b'"\x00': 'ActionPlayVO',
+                     b'#\x00': 'ActionShopkeeperText'}
 

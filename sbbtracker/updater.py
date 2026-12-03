@@ -15,7 +15,7 @@ from sbbtracker.version import __version__
 
 os_name = platform.system()
 
-latest_release_url = "https://api.github.com/repos/SBBTracker/SBBTracker/releases/latest"
+latest_release_url = "https://api.github.com/repos/Demorphed0/SBBTracker/releases/latest"
 
 
 def check_updates():

@@ -2,9 +2,9 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "SBBTracker"
-#define MyAppVersion "4.16.1"
+#define MyAppVersion "4.17.0"
 #define MyAppPublisher "SBBTracker"
-#define MyAppURL "sbbtracker.com"
+#define MyAppURL "https://github.com/Demorphed0/SBBTracker"
 #define MyAppExeName "SBBTracker.exe"
 
 [Setup]

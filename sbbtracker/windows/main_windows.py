@@ -512,10 +512,8 @@ class SBBTracker(QMainWindow):
                 if char.zone == "Hero":
                     board_player = char
                     break
-            if player and board_player:
-                board_player.level = player.level
-            elif board_player:
-                board_player.level = 0
+            if board_player and getattr(board_player, "level", None) is None:  # the log parser sets it at brawl start
+                board_player.level = player.level if player else 0
             comp.composition = board
             comp.last_seen = round_number
             self.overlay.update_comp(index, board, round_number)
@@ -965,11 +963,11 @@ class LiveGraphs(QWidget):
         if self.states:
             self.xp_ax.cla()
             graphs.xp_graph(self.states, self.xp_ax, self.user_palette)
-            self.xp_canvas.draw()
+            self.xp_canvas.draw_idle()
 
             self.health_ax.cla()
             graphs.live_health_graph(self.states, self.health_ax, self.user_palette)
-            self.health_canvas.draw()
+            self.health_canvas.draw_idle()
 
 
 class StatsGraph(QWidget):

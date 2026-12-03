@@ -83,7 +83,7 @@ lang = {
     "Backup Stats": "",
     "Reimport Stats": "",
     "Reimporting is temporarily disabled": "",
-    "Upload matches to sbbtracker.com": "",
+    "Upload matches to the community stats": "",
     "Match uploads include your steam name, sbb id, board comps, placement, and change in mmr.": "",
     "Enable overlay": "",
     "Hide if SBB in background (restart to take effect)": "",

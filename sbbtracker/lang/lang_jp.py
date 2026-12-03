@@ -83,7 +83,7 @@ lang = {
     "Backup Stats": "統計データをバックアップ",
     "Reimport Stats": "統計データをインポート",
     "Reimporting is temporarily disabled": "「統計データをインポート」は一時的に無効にしています",
-    "Upload matches to sbbtracker.com": "ゲーム結果を sbbtracker.com にアップロード",
+    "Upload matches to the community stats": "ゲーム結果をコミュニティ統計にアップロード",
     "Match uploads include your steam name, sbb id, board comps, placement, and change in mmr.": "アップロード内容にはSteamネーム,SBBID,盤面情報,順位,増減MMRなどが含まれます。",
     "Enable overlay": "オーバーレイを有効化",
     "Hide if SBB in background (restart to take effect)": "バックグラウンド時は隠す(有効時は再起動)",

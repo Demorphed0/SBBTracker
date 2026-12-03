@@ -1,0 +1,14 @@
+{
+  "name": "sbb-stats",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-14",
+  "workers_dev": true,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "sbb-stats", "database_id": "dad75072-1f8b-45ea-afdd-e54c99e2d25f" }
+  ],
+  "ratelimits": [
+    // per IP: a real player finishes a game every ~15 minutes
+    { "name": "UPLOAD_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ]
+  // secret: EXPORT_TOKEN (wrangler secret put EXPORT_TOKEN), shared with the stats job on the home server
+}
