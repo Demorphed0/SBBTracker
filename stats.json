@@ -1,8 +1,24 @@
 {
- "updated": "2026-12-04T03:03+00:00",
- "matches": 4,
+ "updated": "2026-12-04T04:03+00:00",
+ "matches": 6,
  "players": 1,
  "heroes": [
+  {
+   "name": "Hoard Dragon",
+   "matches": 2,
+   "placement": 3.0,
+   "histogram": [
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "win-percent": 50.0
+  },
   {
    "name": "Krampus",
    "matches": 1,
