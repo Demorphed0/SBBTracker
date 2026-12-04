@@ -437,6 +437,20 @@ class SBBPygtail(Pygtail):
         return self.filename
 
 
+def tail(log):
+    """ Yield actions from the log forever. When the game starts it swaps in a new Player.log, and for a moment
+    the file is missing or locked; that used to kill the reader thread, so wait and carry on instead. """
+    while True:
+        try:
+            yield from parse(SBBPygtail(filename=str(log), offset_file=offsetfile, every_n=100, full_lines=True,
+                                        encoding="utf-8"))
+        except OSError as e:
+            logger.warning(f"Can't read {log} yet ({e}), retrying")
+            time.sleep(1)
+        else:
+            time.sleep(0.01)
+
+
 def run(queue: Queue, log=logfile):
     inbrawl = False
     current_round = None
@@ -444,81 +458,77 @@ def run(queue: Queue, log=logfile):
     prev_action = None
     updating_players = True
     match_id = None
-    while True:
-        ifs = SBBPygtail(filename=str(log), offset_file=offsetfile, every_n=100, full_lines=True,
-                          encoding="utf-8")
-        for action in parse(ifs):
-            if action.task == TASK_MATCHED:
-                match_id = action.match_id
-            elif action.task == TASK_NEWGAME:
-                if match_id:
-                    action.session_id = match_id
-                inbrawl = False
-                current_round = None
-                lastupdated = dict()
-                queue.put(Update(JOB_NEWGAME, action))
-            elif action.task == TASK_ENDGAME:
-                queue.put(Update(JOB_ENDGAME, action))
-            else:
-                if action.task == TASK_HERODISCOVER:
-                    queue.put(Update(JOB_HERODISCOVER, action))
-                elif action.task == TASK_ENDPLAYERUPDATES:
-                    updating_players = False
-                elif action.task == TASK_ADDPLAYER and not updating_players:
-                    queue.put(Update(JOB_HEALTHUPDATE, action))
-                elif not inbrawl and action.task == TASK_ADDPLAYER and updating_players:
-                    queue.put(Update(JOB_PLAYERINFO, action))
-                elif not inbrawl and action.task == TASK_GATHERIDS:
-                    inbrawl = True
-                    brawldt = dict()
-                    brawl_heroes = action.heroes
-                    character_slots = defaultdict(set)
-                    brawldt[action.player1] = list()
-                    brawldt[action.player2] = list()
-                    lastupdated[action.player1] = current_round
-                    lastupdated[action.player2] = current_round
-                elif inbrawl and action.task == TASK_GETROUNDGATHER:
-                    if action.zone == 'Char':
-                        if action.slot not in character_slots[action.playerid]:
-                            character_slots[action.playerid].add(action.slot)
-                            brawldt[action.playerid].append(action)
-                    else:
-                        playerid = action.playerid
-                        try:
-                            brawldt[playerid].append(action)
-                        except KeyError:
-                            print(brawldt.keys(), playerid, action)
-                elif inbrawl and action.task != TASK_GETROUNDGATHER:
-                    # The revived servers only create the opponent's hero card at brawl start, so
-                    # fill in any missing hero from the EnterBrawlPhase line, and give every hero
-                    # the level from that line (the sim needs it, even if we missed the player info).
-                    for playerid, board in brawldt.items():
-                        hero, health, level = brawl_heroes.get(playerid, (None, None, None))
-                        if hero and not any(card.zone == 'Hero' for card in board):
-                            board.append(Action({
-                                'event': EVENT_CREATECARD, 'is_golden': False, 'counter': -1,
-                                'content_id': hero, 'playerid': playerid, 'zone': 'Hero', 'slot': '0',
-                                'cardattack': 0, 'cardhealth': health, 'subtypes': None, 'cost': '0'}))
-                        if level is not None:
-                            for card in board:
-                                if card.zone == 'Hero':
-                                    card.level = level
-                    queue.put(Update(JOB_BOARDINFO, brawldt))
-                    inbrawl = False
-                elif action.task == TASK_GETROUND:
-                    queue.put(Update(JOB_ROUNDINFO, action))
-                elif action.task == TASK_ENDCOMBAT:
-                    queue.put(Update(JOB_ENDCOMBAT, action))
-                    updating_players = True
-                elif action.task == TASK_MATCHMAKING:
-                    queue.put(Update(JOB_MATCHMAKING, action))
-                elif not inbrawl and action.task == TASK_UPDATECARD:
-                    queue.put(Update(JOB_CARDUPDATE, action))
+    for action in tail(log):
+        if action.task == TASK_MATCHED:
+            match_id = action.match_id
+        elif action.task == TASK_NEWGAME:
+            if match_id:
+                action.session_id = match_id
+            inbrawl = False
+            current_round = None
+            lastupdated = dict()
+            queue.put(Update(JOB_NEWGAME, action))
+        elif action.task == TASK_ENDGAME:
+            queue.put(Update(JOB_ENDGAME, action))
+        else:
+            if action.task == TASK_HERODISCOVER:
+                queue.put(Update(JOB_HERODISCOVER, action))
+            elif action.task == TASK_ENDPLAYERUPDATES:
+                updating_players = False
+            elif action.task == TASK_ADDPLAYER and not updating_players:
+                queue.put(Update(JOB_HEALTHUPDATE, action))
+            elif not inbrawl and action.task == TASK_ADDPLAYER and updating_players:
+                queue.put(Update(JOB_PLAYERINFO, action))
+            elif not inbrawl and action.task == TASK_GATHERIDS:
+                inbrawl = True
+                brawldt = dict()
+                brawl_heroes = action.heroes
+                character_slots = defaultdict(set)
+                brawldt[action.player1] = list()
+                brawldt[action.player2] = list()
+                lastupdated[action.player1] = current_round
+                lastupdated[action.player2] = current_round
+            elif inbrawl and action.task == TASK_GETROUNDGATHER:
+                if action.zone == 'Char':
+                    if action.slot not in character_slots[action.playerid]:
+                        character_slots[action.playerid].add(action.slot)
+                        brawldt[action.playerid].append(action)
                 else:
-                    pass
+                    playerid = action.playerid
+                    try:
+                        brawldt[playerid].append(action)
+                    except KeyError:
+                        print(brawldt.keys(), playerid, action)
+            elif inbrawl and action.task != TASK_GETROUNDGATHER:
+                # The revived servers only create the opponent's hero card at brawl start, so
+                # fill in any missing hero from the EnterBrawlPhase line, and give every hero
+                # the level from that line (the sim needs it, even if we missed the player info).
+                for playerid, board in brawldt.items():
+                    hero, health, level = brawl_heroes.get(playerid, (None, None, None))
+                    if hero and not any(card.zone == 'Hero' for card in board):
+                        board.append(Action({
+                            'event': EVENT_CREATECARD, 'is_golden': False, 'counter': -1,
+                            'content_id': hero, 'playerid': playerid, 'zone': 'Hero', 'slot': '0',
+                            'cardattack': 0, 'cardhealth': health, 'subtypes': None, 'cost': '0'}))
+                    if level is not None:
+                        for card in board:
+                            if card.zone == 'Hero':
+                                card.level = level
+                queue.put(Update(JOB_BOARDINFO, brawldt))
+                inbrawl = False
+            elif action.task == TASK_GETROUND:
+                queue.put(Update(JOB_ROUNDINFO, action))
+            elif action.task == TASK_ENDCOMBAT:
+                queue.put(Update(JOB_ENDCOMBAT, action))
+                updating_players = True
+            elif action.task == TASK_MATCHMAKING:
+                queue.put(Update(JOB_MATCHMAKING, action))
+            elif not inbrawl and action.task == TASK_UPDATECARD:
+                queue.put(Update(JOB_CARDUPDATE, action))
+            else:
+                pass
 
-            prev_action = action
-        time.sleep(0.01)
+        prev_action = action
 
 
 queue = Queue()

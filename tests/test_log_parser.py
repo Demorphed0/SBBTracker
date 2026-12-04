@@ -32,8 +32,9 @@ def run_log(tmp_path, monkeypatch):
     class Done(Exception):
         pass
 
-    def stop(_):
-        raise Done
+    def stop(seconds):
+        if seconds < 1:  # the end of a pass over the log; longer sleeps are the reader waiting to retry
+            raise Done
 
     monkeypatch.setattr(lp.time, "sleep", stop)
     queue = Queue()
@@ -45,6 +46,21 @@ def run_log(tmp_path, monkeypatch):
     while not queue.empty():
         updates.append(queue.get())
     return updates
+
+
+def test_reader_survives_the_game_swapping_in_a_new_log(tmp_path, monkeypatch):
+    # when the game starts, Player.log is briefly missing or locked; the reader must wait for it, not die
+    real, calls = lp.SBBPygtail, []
+
+    def flaky(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise PermissionError("Player.log is in use")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(lp, "SBBPygtail", flaky)
+    new_games = [u.state.session_id for u in run_log(tmp_path, monkeypatch) if u.job == lp.JOB_NEWGAME]
+    assert len(calls) == 2 and new_games == ["match-one", "match-two"]
 
 
 def test_each_game_gets_its_match_id(tmp_path, monkeypatch):
