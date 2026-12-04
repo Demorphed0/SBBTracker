@@ -94,9 +94,16 @@ def get_card_path(content_id: str):
     :param content_id: the content id of the card, e.g. SBB_HERO_GWEN
     :return: the path card art if it exists, otherwise path to the blank resource
     """
+    return get_card_art(get_card_content_id(content_id))
+
+
+def get_card_art(asset_name: str):
+    """
+    Gets the path for a card's art
+    :param asset_name: the card's art id, e.g. SBB_HERO_GWEN
+    :return: the path card art if it exists, otherwise path to the blank resource
+    """
     cards_path = application_path.joinpath("../cards/")
-    input_content_id = get_card_content_id(content_id)
-    asset_name = input_content_id
     path = cards_path.joinpath(asset_name + ".png")
     if not path.exists() or asset_name == "empty":
         path = Path("../../assets/").joinpath("Empty.png")

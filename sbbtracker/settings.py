@@ -64,6 +64,7 @@ simulator_scale = Setting("simulator-scale", 100)
 simulator_adv_position = Setting("simulator-adv-position", (0, 0))
 simulator_adv_scale = Setting("simulator-adv-scale", 100)
 turn_indicator_position = Setting("turn-indicator-position", (0, 0))
+overlay_buttons_position = Setting("overlay-buttons-position", None)  # None: the left side, see OverlayWindow
 number_simulations = Setting("number-simulations", 1000)
 number_threads = Setting("number-threads", 3)
 turn_display_font_size = Setting("turn-display-font-size", 25)

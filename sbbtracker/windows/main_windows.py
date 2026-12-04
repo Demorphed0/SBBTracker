@@ -20,10 +20,11 @@ import numpy as np
 import pandas as pd
 import requests
 
-from sbbtracker import graphs, paths, settings, stats, updater, version
+from sbbtracker import card_chances, graphs, paths, settings, stats, updater, version
 from sbbtracker.languages import tr
 from sbbtracker.utils.qt_utils import open_url
 from sbbtracker.utils.sbb_logic_utils import round_to_xp
+from sbbtracker.windows.card_library import CardLibrary
 from sbbtracker.windows.constants import default_bg_color, primary_color
 from sbbtracker.windows.overlays import BoardComp, OverlayWindow, StreamableMatchDisplay, StreamerOverlayWindow
 from sbbtracker.windows.settings_window import SettingsWindow
@@ -53,7 +54,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from sbbtracker.utils import asset_utils
 from sbbtracker.parsers import log_parser
 
-from sbbbattlesim import from_state, simulate
+from sbbbattlesim import from_state
 from sbbbattlesim.exceptions import SBBBSCrocException
 from sbbtracker.utils.sbb_window_utils import SBBWindowCheckThread
 
@@ -126,6 +127,7 @@ def upload_data(payload):
 
 class SimulationThread(QThread):
     end_simulation = Signal(float, float, float, float, float, int, dict)
+    chances_update = Signal(object, int)  # card_chances.card_chances, round number
     error_simulation = Signal(str, int)
 
     def __init__(self, comp_queue):
@@ -136,6 +138,7 @@ class SimulationThread(QThread):
         while True:
             board, playerid, num_simulations, num_threads, round_number = self.comp_queue.get()
             simulation_stats = None
+            chances = None
 
             if playerid is None:
                 playerid = settings.get(settings.player_id)
@@ -144,8 +147,8 @@ class SimulationThread(QThread):
 
             if all([from_stated[player_id]['level'] != 0 for player_id in from_stated]):
                 try:
-                    simulation_stats = simulate(simulator_board, t=num_threads, k=int(num_simulations / num_threads),
-                                                timeout=60)
+                    simulation_stats, chances = card_chances.simulate(simulator_board, t=num_threads,
+                                                                      k=int(num_simulations / num_threads), timeout=60)
                 except SBBBSCrocException:
                     self.error_simulation.emit(tr("Captain Croc not supported"), round_number)
                 except concurrent.futures.TimeoutError:
@@ -183,6 +186,7 @@ class SimulationThread(QThread):
 
                     adv_stats = simulation_stats.adv_stats.get(playerid)
                     self.end_simulation.emit(win_percent, tie_percent, loss_percent, win_dmg, loss_dmg, round_number, adv_stats)
+                    self.chances_update.emit(chances, round_number)
             else:
                 self.error_simulation.emit(tr("Couldn't get player id (try reattaching)"), round_number)
             time.sleep(1)
@@ -338,6 +342,7 @@ class SBBTracker(QMainWindow):
 
         main_tabs = QTabWidget()
         main_tabs.addTab(comps_widget, tr("Board Comps"))
+        main_tabs.addTab(CardLibrary(), tr("Card Library"))
         main_tabs.addTab(self.hero_selection, tr("Hero Selection"))
         main_tabs.addTab(self.live_graphs, tr("Live Graphs"))
         main_tabs.addTab(self.match_history, tr("Match History"))
@@ -425,6 +430,7 @@ class SBBTracker(QMainWindow):
         self.simulation.end_simulation.connect(self.overlay.adv_simulation_stats.update_chances)
         self.simulation.end_simulation.connect(self.streamer_overlay.adv_simulation_stats.update_chances)
         self.simulation.end_simulation.connect(self.end_simulation)
+        self.simulation.chances_update.connect(self.update_card_chances)
         self.simulation.error_simulation.connect(self.overlay.simulation_stats.show_error)
         self.simulation.error_simulation.connect(self.streamer_overlay.simulation_stats.show_error)
         self.simulation.error_simulation.connect(self.simulation_error)
@@ -461,6 +467,7 @@ class SBBTracker(QMainWindow):
             comp.player = None
             comp.current_round = 0
             comp.last_seen = None
+            comp.card_chances = {}
 
         for overlay in [self.overlay, self.streamer_overlay]:
             overlay.comp_widget.reset()
@@ -518,6 +525,7 @@ class SBBTracker(QMainWindow):
                 board_player.level = player.level if player else 0
             comp.composition = board
             comp.last_seen = round_number
+            comp.card_chances = {}
             self.overlay.update_comp(index, board, round_number)
             self.streamer_overlay.update_comp(index, board, round_number)
             self.update()
@@ -565,6 +573,18 @@ class SBBTracker(QMainWindow):
 
     def end_simulation(self, win, tie, loss, win_dmg, loss_dmg, round_num):
         self.sim_results[round_num] = {"win-percent": win, "tie-percent": tie, "loss-percent": loss, "win-dmg": win_dmg, "loss-dmg": loss_dmg}
+
+    def update_card_chances(self, chances, round_number):
+        """ Show each card's slay / quest chances on the boards that were simulated """
+        for player_id, cards in chances.items():
+            if player_id not in self.player_ids:  # a result from the last game, finishing after this one started
+                continue
+            index = self.player_ids.index(player_id)
+            for comp in (self.comps[index], self.overlay.comp_widget.get_comp(index),
+                         self.streamer_overlay.comp_widget.get_comp(index)):
+                if comp.last_seen == round_number:  # skip it if a newer board has arrived since
+                    comp.card_chances = cards
+                    comp.update()
 
     def simulation_error(self, error, round_num):
         self.sim_results[round_num] = {"error": error}

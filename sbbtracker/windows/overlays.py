@@ -22,6 +22,7 @@ from sbbtracker.utils import asset_utils, sbb_logic_utils
 from sbbtracker.utils.qt_utils import open_url
 from sbbtracker.utils.sbb_logic_utils import round_to_xp
 from sbbtracker.windows.board_comps import BoardComp
+from sbbtracker.windows.card_library import CardLibrary
 from sbbtracker.windows.constants import default_bg_color, default_bg_color_rgb
 
 stats_page_url = "https://demorphed0.github.io/SBBTracker/"
@@ -135,11 +136,13 @@ class OverlayWindow(QMainWindow):
         self.set_transparency()
         self.update_comp_scaling()
 
-        self.show_button = QPushButton(tr("Show Tracker"), main_widget)
+        self.buttons = OverlayButtons(main_widget)
+        self.buttons.setVisible(settings.get(settings.show_tracker_button))
+        self.show_button = self.buttons.show_button
         self.show_button.clicked.connect(self.show_hide_main_window)
-        self.show_button.move(40, 40)
-        self.show_button.resize(self.show_button.sizeHint().width(), self.show_button.sizeHint().height())
-        self.show_button.setVisible(settings.get(settings.show_tracker_button))
+        self.library = None  # made the first time it's opened
+        self.library_button = self.buttons.library_button
+        self.library_button.clicked.connect(self.show_hide_library)
 
         self.init_hover_thread()
 
@@ -160,6 +163,26 @@ class OverlayWindow(QMainWindow):
             self.main_window.showMinimized()
             self.show_button.setText(tr("Show Tracker"))
         self.show_hide = not self.show_hide
+        self.buttons.adjustSize()
+
+    def show_hide_library(self):
+        if self.library is None:
+            self.library = QFrame(self.centralWidget())
+            self.library.setObjectName("library")
+            self.library.setStyleSheet(f"QFrame#library {{background-color: rgb({default_bg_color_rgb});"
+                                       f" border-radius: 10px;}}")
+            QVBoxLayout(self.library).addWidget(CardLibrary())
+            self.library.hide()
+        showing = not self.library.isVisible()
+        if showing:
+            self.place_library()
+        self.library.setVisible(showing)
+        self.library_button.setText(tr("Hide Library") if showing else tr("Card Library"))
+        self.buttons.adjustSize()
+
+    def place_library(self):
+        w, h = self.sbb_rect.size().toTuple()
+        self.library.setGeometry(int(w * .15), int(h * .1), int(w * .7), int(h * .75))
 
     def visible_in_bg(self, visible):
         if settings.get(settings.hide_overlay_in_bg) and settings.get(settings.enable_overlay):
@@ -266,6 +289,15 @@ class OverlayWindow(QMainWindow):
 
             self.data_button.move(*get_data_button_location(self.sbb_rect.size().toTuple()))
 
+            # by default on the left, clear of the game's roll / lock buttons in the top corners
+            default_buttons_pos = QPoint(20, int(self.sbb_rect.height() * .4))
+            buttons_pos = QPoint(*(settings.get(settings.overlay_buttons_position) or default_buttons_pos.toTuple()))
+            if not self.centralWidget().geometry().contains(buttons_pos):
+                buttons_pos = default_buttons_pos
+            self.buttons.move(buttons_pos)
+            if self.library is not None:
+                self.place_library()
+
             for i, widget in enumerate(self.hero_rates):
                 widget.setFixedSize(*get_hero_discover_size(self.sbb_rect.size().toTuple()))
                 widget.move(*get_hero_discover_location(self.sbb_rect.size().toTuple(), i))
@@ -352,7 +384,7 @@ class StreamerOverlayWindow(OverlayWindow):
                             | Qt.WindowStaysOnBottomHint)
         self.centralWidget().setStyleSheet(
             f"QWidget#overlay {{background-color: {settings.get(settings.stream_overlay_color)} ;}}")
-        self.show_button.hide()
+        self.buttons.hide()
         self.setFixedSize(*settings.get(settings.streamer_overlay_size))
         self.disable_hovers()
 
@@ -467,6 +499,27 @@ class MovableWidget(QWidget):
             settings.set_(self.setting, self.pos().toTuple())
 
 
+class OverlayButtons(MovableWidget):
+    """ The overlay's buttons, in a box that can be dragged by its handle, so they can be kept off the game's own """
+
+    def __init__(self, parent):
+        super().__init__(parent, settings.overlay_buttons_position)
+        handle = QLabel("\u2022 \u2022 \u2022")  # the handle passes its clicks on to this widget, which does the dragging
+        handle.setAlignment(Qt.AlignCenter)
+        handle.setCursor(Qt.SizeAllCursor)
+        handle.setToolTip(tr("Drag to move"))
+        handle.setStyleSheet(f"background-color: rgba({default_bg_color_rgb}, 0.85); border-radius: 4px;"
+                             f" font-size: 18px;")
+        self.show_button = QPushButton(tr("Show Tracker"))
+        self.library_button = QPushButton(tr("Card Library"))
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        for widget in (handle, self.show_button, self.library_button):
+            layout.addWidget(widget)
+        self.adjustSize()
+
+
 class OverlayCompWidget(MovableWidget):
     def __init__(self, parent):
         super().__init__(parent, settings.overlay_comps_position)
@@ -485,6 +538,7 @@ class OverlayCompWidget(MovableWidget):
         comp = self.get_comp(index)
         comp.composition = player
         comp.last_seen = round_number
+        comp.card_chances = {}
 
     def change_widget(self, index):
         self.visible_comp.setVisible(False)
@@ -497,6 +551,7 @@ class OverlayCompWidget(MovableWidget):
             comp.player = None
             comp.current_round = 0
             comp.last_seen = None
+            comp.card_chances = {}
             comp.xps.clear()
             comp.healths.clear()
 

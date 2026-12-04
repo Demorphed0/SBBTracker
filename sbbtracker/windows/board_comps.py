@@ -1,6 +1,6 @@
 import operator
 
-from PySide6.QtCore import QPoint, QRect, QSize
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
@@ -45,6 +45,7 @@ class BoardComp(QWidget):
         self.current_round = 0
         self.player = None
         self.scale = 1
+        self.card_chances = {}  # {slot: {'slay': %, 'quest': %}} from the simulation of this board's fight
 
         self.number_display_font = QFont(display_font_family, 30, weight=QFont.Black)
 
@@ -111,6 +112,22 @@ class BoardComp(QWidget):
             quest_loc = tuple(map(operator.add, card_loc, (120, -10)))
             self.draw_quest(painter, counter, quest_loc, .20)
 
+
+    def draw_chances(self, painter: QPainter, slot: int):
+        """ e.g. 'Slay 62%' / 'Quest 38%' across the middle of the card """
+        lines = [f"{tr(event.capitalize())} {percent}%" for event, percent in self.card_chances.get(slot, {}).items()]
+        if not lines:
+            return
+        x, y = self.get_image_location(slot)
+        font = QFont("Roboto", weight=QFont.Bold)
+        font.setPixelSize(24)
+        painter.setFont(font)
+        box = QRect(x + 12, y + 100, art_dim[0] - 24, 30 * len(lines) + 6)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(0, 0, 0, 190))
+        painter.drawRoundedRect(box, 8, 8)
+        painter.setPen(QColor("white"))
+        painter.drawText(box, Qt.AlignCenter, "\n".join(lines))
 
     def draw_treasure(self, painter, location, pixmap):
         painter.drawPixmap(*location, pixmap)
@@ -195,6 +212,8 @@ class BoardComp(QWidget):
                     subtypes = action.subtypes if action.subtypes is not None else asset_utils.get_subtypes(action.content_id)
                     self.update_card(painter, position, action.content_id, action.cardhealth,
                                      action.cardattack, action.is_golden, subtypes, action.counter)
+                    if zone == "Char":
+                        self.draw_chances(painter, int(slot))
                 elif action.zone == "Hero" and action.counter and int(action.counter) > 0:
                     hero_loc = self.get_image_location(11)
                     quest_loc = tuple(map(operator.add, hero_loc, hero_quest_loc))
