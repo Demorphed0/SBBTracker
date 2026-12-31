@@ -1,8 +1,24 @@
 {
- "updated": "2026-12-31T03:02+00:00",
- "matches": 10,
+ "updated": "2026-12-31T04:03+00:00",
+ "matches": 12,
  "players": 2,
  "heroes": [
+  {
+   "name": "Geppetto",
+   "matches": 1,
+   "placement": 2.0,
+   "histogram": [
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "win-percent": 0.0
+  },
   {
    "name": "Hoard Dragon",
    "matches": 2,
@@ -117,10 +133,10 @@
   },
   {
    "name": "The Headless Horseman",
-   "matches": 1,
-   "placement": 8.0,
+   "matches": 2,
+   "placement": 4.5,
    "histogram": [
-    0,
+    1,
     0,
     0,
     0,
@@ -129,7 +145,7 @@
     0,
     1
    ],
-   "win-percent": 0.0
+   "win-percent": 50.0
   },
   {
    "name": "Wonder Waddle",
