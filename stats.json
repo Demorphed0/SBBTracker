@@ -1,6 +1,6 @@
 {
- "updated": "2027-01-02T02:05+00:00",
- "matches": 18,
+ "updated": "2027-01-02T03:03+00:00",
+ "matches": 21,
  "players": 2,
  "heroes": [
   {
@@ -84,6 +84,22 @@
    "win-percent": 0.0
   },
   {
+   "name": "Loki",
+   "matches": 1,
+   "placement": 2.0,
+   "histogram": [
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "win-percent": 0.0
+  },
+  {
    "name": "Mask",
    "matches": 1,
    "placement": 5.0,
@@ -117,11 +133,11 @@
   },
   {
    "name": "Peter Pants",
-   "matches": 1,
-   "placement": 4.0,
+   "matches": 2,
+   "placement": 3.0,
    "histogram": [
     0,
-    0,
+    1,
     0,
     1,
     0,
@@ -149,6 +165,22 @@
   },
   {
    "name": "Sir Galahad",
+   "matches": 1,
+   "placement": 1.0,
+   "histogram": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "win-percent": 100.0
+  },
+  {
+   "name": "The Cursed King",
    "matches": 1,
    "placement": 1.0,
    "histogram": [
