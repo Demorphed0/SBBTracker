@@ -1,8 +1,24 @@
 {
- "updated": "2027-01-01T23:00+00:00",
- "matches": 12,
+ "updated": "2027-01-02T00:01+00:00",
+ "matches": 15,
  "players": 2,
  "heroes": [
+  {
+   "name": "Beauty",
+   "matches": 1,
+   "placement": 5.0,
+   "histogram": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "win-percent": 0.0
+  },
   {
    "name": "Geppetto",
    "matches": 1,
@@ -21,19 +37,35 @@
   },
   {
    "name": "Hoard Dragon",
-   "matches": 2,
-   "placement": 3.0,
+   "matches": 3,
+   "placement": 3.67,
    "histogram": [
     1,
     0,
     0,
     0,
-    1,
+    2,
     0,
     0,
     0
    ],
-   "win-percent": 50.0
+   "win-percent": 33.33
+  },
+  {
+   "name": "King Midas",
+   "matches": 1,
+   "placement": 8.0,
+   "histogram": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "win-percent": 0.0
   },
   {
    "name": "Krampus",
